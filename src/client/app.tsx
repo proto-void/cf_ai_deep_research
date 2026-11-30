@@ -86,7 +86,6 @@ function Chat() {
     agent: "ResearchAgent",
     onOpen: useCallback(() => setConnected(true), []),
     onClose: useCallback(() => setConnected(false), []),
-    onError: useCallback(() => setConnected(false), []),
     onMessage: useCallback((message: MessageEvent) => {
       try {
         const data = JSON.parse(String(message.data));
