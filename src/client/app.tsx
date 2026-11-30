@@ -86,6 +86,7 @@ function Chat() {
     agent: "ResearchAgent",
     onOpen: useCallback(() => setConnected(true), []),
     onClose: useCallback(() => setConnected(false), []),
+    onError: useCallback(() => setConnected(false), []),
     onMessage: useCallback((message: MessageEvent) => {
       try {
         const data = JSON.parse(String(message.data));
@@ -116,10 +117,40 @@ function Chat() {
     }, []),
   });
 
+  // PartySocket reconnect() runs in an effect before React attaches onOpen listeners.
+  // On a fast workers.dev WebSocket the socket can already be OPEN, so onOpen is missed
+  // and the UI stays on "Connecting..." with a disabled composer. Sync from the live socket,
+  // identity flag, and agent.ready (resolves after the cf_agent_identity frame).
+  useEffect(() => {
+    let cancelled = false;
+    const sync = () => {
+      if (cancelled) return;
+      setConnected(agent.readyState === WebSocket.OPEN || agent.identified);
+    };
+    sync();
+    agent.addEventListener("open", sync);
+    agent.addEventListener("close", sync);
+    agent.addEventListener("error", sync);
+    void agent.ready.then(sync).catch(() => {});
+    // Short poll covers the rare window where open fires between reconnect() and listeners.
+    const poll = window.setInterval(sync, 250);
+    const stopPoll = window.setTimeout(() => window.clearInterval(poll), 5000);
+    return () => {
+      cancelled = true;
+      agent.removeEventListener("open", sync);
+      agent.removeEventListener("close", sync);
+      agent.removeEventListener("error", sync);
+      window.clearInterval(poll);
+      window.clearTimeout(stopPoll);
+    };
+  }, [agent]);
+
   const { messages, sendMessage, clearHistory, status, stop } = useAgentChat({
     agent,
     experimental_throttle: 80,
   });
+
+  const isConnected = connected || agent.identified;
 
   const isStreaming = status === "streaming" || status === "submitted";
 
@@ -152,9 +183,9 @@ function Chat() {
           </p>
         </div>
         <div className="header-actions">
-          <span className={`pill ${connected ? "online" : ""}`}>
+          <span className={`pill ${isConnected ? "online" : ""}`}>
             <span className="dot" />
-            {connected ? "Connected" : "Connecting…"}
+            {isConnected ? "Connected" : "Connecting…"}
           </span>
           <button className="ghost-btn" type="button" onClick={clearHistory}>
             Clear
@@ -258,7 +289,7 @@ function Chat() {
           ref={textareaRef}
           value={input}
           placeholder='Try: Deep research: tradeoffs of edge AI agents vs centralized APIs'
-          disabled={!connected}
+          disabled={!isConnected}
           rows={2}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -283,7 +314,7 @@ function Chat() {
             <button
               className="send-btn"
               type="submit"
-              disabled={!connected || !input.trim()}
+              disabled={!isConnected || !input.trim()}
             >
               Send
             </button>
