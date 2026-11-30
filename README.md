@@ -81,6 +81,9 @@ Open the Vite URL (usually http://localhost:5173).
 ### Deploy
 
 ```bash
+npx wrangler login
+# Create KV and paste the returned id into wrangler.jsonc → kv_namespaces[0].id (and preview_id)
+npx wrangler kv namespace create NOTES_KV
 npm run deploy
 ```
 
@@ -88,8 +91,9 @@ After the first successful deploy:
 
 1. In the Cloudflare dashboard for **cf-ai-deep-research**, enable **workers.dev** (or attach a custom domain) so reviewers can open the demo.
 2. Confirm bindings from `wrangler.jsonc` (`AI`, `ResearchAgent`, `DEEP_RESEARCH_WORKFLOW`, `NOTES_KV`) appear on the Worker.
+3. Optional: turn on Workers Logs for the review session.
 
-This repo is Git-connected to the Cloudflare project **cf-ai-deep-research**. Pushing to `main` can also trigger a Git deploy once source is present.
+This repo is Git-connected to the Cloudflare project **cf-ai-deep-research**. Pushing to `main` can also trigger a Git deploy once source is present — still create a real `NOTES_KV` id before expecting the Worker to serve research storage correctly.
 
 ## Demo prompts
 
