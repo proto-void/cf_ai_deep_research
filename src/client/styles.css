@@ -279,6 +279,19 @@ textarea {
   font-weight: 600;
 }
 
+.tool-chip.tool-error {
+  border-color: rgba(255, 120, 120, 0.35);
+  color: #f0b4b4;
+}
+
+.tool-chip .tool-detail {
+  max-width: 42ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
 .composer {
   border: 1px solid var(--line);
   background: rgba(18, 26, 36, 0.92);

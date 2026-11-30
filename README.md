@@ -37,7 +37,7 @@ flowchart LR
 | Cloudflare fast-track requirement | This project |
 | --- | --- |
 | **LLM** | Workers AI `@cf/meta/llama-3.3-70b-instruct-fp8-fast` via `AI` binding (`workers-ai-provider`) |
-| **Workflow / coordination** | Cloudflare Workflows — `AgentWorkflow` + `this.runWorkflow("DEEP_RESEARCH_WORKFLOW", …)` |
+| **Workflow / coordination** | Cloudflare Workflows — durable `AgentWorkflow` orchestration (`this.runWorkflow("DEEP_RESEARCH_WORKFLOW", …)` with progress/completion hooks back into the Agent). Relevant pattern for long-running Billing/Fintech-style pipelines that must survive retries. |
 | **User input** | Chat UI (React + `useAgent` / `useAgentChat`) over WebSockets — not voice |
 | **Memory / state** | `AIChatAgent` SQLite in Durable Object for chat; KV (`NOTES_KV`) for notes + finished reports |
 

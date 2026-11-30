@@ -49,19 +49,41 @@ function ToolPart({ part }: { part: UIMessage["parts"][number] }) {
   const name = getToolName(part);
 
   if (part.state === "output-available") {
+    const output = "output" in part ? part.output : undefined;
+    const failed =
+      output &&
+      typeof output === "object" &&
+      output !== null &&
+      "ok" in output &&
+      (output as { ok?: boolean }).ok === false;
+    const detail =
+      failed &&
+      output &&
+      typeof output === "object" &&
+      "error" in output &&
+      typeof (output as { error?: unknown }).error === "string"
+        ? (output as { error: string }).error
+        : null;
+
     return (
-      <div className="tool-chip">
+      <div className={`tool-chip ${failed ? "tool-error" : ""}`}>
         <strong>{name}</strong>
-        <span>done</span>
+        <span>{failed ? "failed" : "done"}</span>
+        {detail ? <span className="tool-detail">{detail}</span> : null}
       </div>
     );
   }
 
   if (part.state === "output-error") {
+    const err =
+      "errorText" in part && typeof part.errorText === "string"
+        ? part.errorText
+        : null;
     return (
-      <div className="tool-chip">
+      <div className="tool-chip tool-error">
         <strong>{name}</strong>
         <span>error</span>
+        {err ? <span className="tool-detail">{err}</span> : null}
       </div>
     );
   }
@@ -75,7 +97,11 @@ function ToolPart({ part }: { part: UIMessage["parts"][number] }) {
 }
 
 function Chat() {
-  const [connected, setConnected] = useState(false);
+  // Derive Connected from the live PartySocket readyState (and identity once
+  // the cf_agent_identity frame arrives). Avoid sticky "Connecting…" when
+  // onOpen is missed because reconnect() raced ahead of React listeners.
+  const [readyState, setReadyState] = useState<number>(WebSocket.CONNECTING);
+  const [identified, setIdentified] = useState(false);
   const [input, setInput] = useState("");
   const [research, setResearch] = useState<ResearchProgress | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -84,8 +110,17 @@ function Chat() {
 
   const agent = useAgent({
     agent: "ResearchAgent",
-    onOpen: useCallback(() => setConnected(true), []),
-    onClose: useCallback(() => setConnected(false), []),
+    onOpen: useCallback(() => {
+      setReadyState(WebSocket.OPEN);
+    }, []),
+    onClose: useCallback(() => {
+      setReadyState(WebSocket.CLOSED);
+      setIdentified(false);
+    }, []),
+    onIdentity: useCallback(() => {
+      setIdentified(true);
+      setReadyState(WebSocket.OPEN);
+    }, []),
     onMessage: useCallback((message: MessageEvent) => {
       try {
         const data = JSON.parse(String(message.data));
@@ -116,31 +151,26 @@ function Chat() {
     }, []),
   });
 
-  // PartySocket reconnect() runs in an effect before React attaches onOpen listeners.
-  // On a fast workers.dev WebSocket the socket can already be OPEN, so onOpen is missed
-  // and the UI stays on "Connecting..." with a disabled composer. Sync from the live socket,
-  // identity flag, and agent.ready (resolves after the cf_agent_identity frame).
+  // Keep readyState in sync for the whole session. PartySocket may open before
+  // onOpen listeners attach; identity may arrive after open; reconnect replaces
+  // agent.ready — continuous polling covers all of those races.
   useEffect(() => {
     let cancelled = false;
     const sync = () => {
       if (cancelled) return;
-      setConnected(agent.readyState === WebSocket.OPEN || agent.identified);
+      setReadyState(agent.readyState);
+      if (agent.identified) setIdentified(true);
     };
     sync();
     agent.addEventListener("open", sync);
     agent.addEventListener("close", sync);
-    agent.addEventListener("error", sync);
     void agent.ready.then(sync).catch(() => {});
-    // Short poll covers the rare window where open fires between reconnect() and listeners.
-    const poll = window.setInterval(sync, 250);
-    const stopPoll = window.setTimeout(() => window.clearInterval(poll), 5000);
+    const poll = window.setInterval(sync, 400);
     return () => {
       cancelled = true;
       agent.removeEventListener("open", sync);
       agent.removeEventListener("close", sync);
-      agent.removeEventListener("error", sync);
       window.clearInterval(poll);
-      window.clearTimeout(stopPoll);
     };
   }, [agent]);
 
@@ -149,7 +179,8 @@ function Chat() {
     experimental_throttle: 80,
   });
 
-  const isConnected = connected || agent.identified;
+  const isConnected =
+    readyState === WebSocket.OPEN || identified || agent.identified;
 
   const isStreaming = status === "streaming" || status === "submitted";
 

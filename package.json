@@ -11,7 +11,9 @@
     "deploy": "vite build && wrangler deploy",
     "types": "wrangler types env.d.ts",
     "typecheck": "tsc --noEmit",
-    "check": "npm run types && npm run typecheck"
+    "check": "npm run types && npm run typecheck",
+    "postinstall": "patch-package",
+    "verify:prod": "node scripts/verify-prod.mjs"
   },
   "dependencies": {
     "@cloudflare/ai-chat": "^0.1.7",
@@ -27,6 +29,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
+    "patch-package": "^8.0.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
     "wrangler": "^4.69.0"
